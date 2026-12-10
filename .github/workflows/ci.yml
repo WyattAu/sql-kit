@@ -1,0 +1,23 @@
+# WyattAu engineering standards — Tier B (protocol codec), pure safe Rust.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    uses: WyattAu/engineering-standards/.github/workflows/rust-kit.yml@6d9ec87f34429c954121e5895fe8691ecca83cf8
+    with:
+      tier: b
+      all-features: true
+      loom: false
+      wasm: false
+      miri: false
+    secrets: inherit

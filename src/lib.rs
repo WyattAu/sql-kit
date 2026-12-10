@@ -1,0 +1,20 @@
+//! PostgreSQL v3 wire protocol: frontend message builders and an
+//! incremental backend message parser. Dependency-free, IO-free.
+//!
+//! The transport layer is not this crate's concern (see README:
+//! `executor-kit`'s driver seam or any other transport).
+
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+pub mod backend;
+pub mod frontend;
+
+pub use backend::{AuthKind, BackendMessage, Field, parse_frontend_ready};
+pub use frontend::{
+    cancel_request, md5_password, password, sasl_initial_response, sasl_response, simple_query,
+    startup, terminate,
+};
+
+/// Protocol version 3.0 as sent in the startup packet.
+pub const PROTOCOL_VERSION_3: i32 = 196_608;

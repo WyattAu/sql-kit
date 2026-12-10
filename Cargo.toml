@@ -1,0 +1,22 @@
+[package]
+name = "sql-kit"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Estate SQL protocol core: dependency-free PostgreSQL v3 frontend/backend wire codec"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/WyattAu/sql-kit"
+keywords = ["postgresql", "sql", "protocol", "database"]
+categories = ["database", "network-programming"]
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+expect_used = "allow"
