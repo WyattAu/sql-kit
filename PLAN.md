@@ -4,11 +4,13 @@
 |---|---|---|---|
 | Q0 | v3 codec core: startup, simple query, auth builders, backend parser | done | v0.1.0: golden vectors from an independent reference (python) |
 | Q1 | Extended query protocol: Parse/Bind/Execute/Describe/Sync builders + backend counterparts | todo | needed by any real driver |
-| Q2 | SCRAM-SHA-256 verifier (client side) | todo | SASL messages already parsed |
-| Q3 | Connection state machine over a transport trait | todo | runtime-agnostic: implement over exec-driver when S1 lands |
-| Q4 | Pool + prepared statement cache | todo | estate.data envelope if it persists state |
+| Q2 | SCRAM-SHA-256 verifier (client side) | done | scram.rs: SHA-256/HMAC/PBKDF2/base64 (dependency-free) + ScramClient; RFC 7677 exchange verified against an independent reference; 8 tests |
+| Q3 | Connection state machine over a transport trait | done | conn.rs: Authenticating→Ready→Busy→Closed; cleartext/MD5/SCRAM auth; error-drain keeps the connection usable; Transport impl for TcpStream |
+| Q4 | Pool | done | blocking pool: cap, LIFO reuse, condvar waiters, shutdown; prepared-statement cache still todo |
 | Q5 | Consumer + publish gates | todo | e.g. ledger-pg |
 
 ## Resume block
 
-Next action: Q1 (extended query protocol) or Q3 once executor accept lands.
+Next action: extended query protocol (Q1) + prepared-statement cache,
+then TLS layer in executor-kit (rustls over Connected, in-memory
+handshake test) as its own sprint.

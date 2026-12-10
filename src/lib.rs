@@ -8,9 +8,13 @@
 #![deny(missing_docs)]
 
 pub mod backend;
+pub mod conn;
 pub mod frontend;
+pub mod scram;
 
 pub use backend::{AuthKind, BackendMessage, Field, parse_frontend_ready};
+pub use conn::{Auth, ConnError, Connection, Pool, PooledConnection, QueryResult, Transport};
+pub use scram::{ScramClient, ScramError};
 pub use frontend::{
     cancel_request, md5_password, password, sasl_initial_response, sasl_response, simple_query,
     startup, terminate,
