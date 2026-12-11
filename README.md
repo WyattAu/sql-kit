@@ -28,6 +28,12 @@ if let Some((msg, consumed)) = next_message(&reply_buf).expect("codec ok") {
 }
 ```
 
+## wasm
+
+Compiles on `wasm32-unknown-unknown` (verified 2026-12-11): the codec and
+SCRAM are fully usable; `Pool` needs threads, so it is not usable in the
+browser. See executor-kit/docs/wasm.md for the estate-wide matrix.
+
 ## Status
 
 v0.1.0: codec core with golden-vector tests (independent reference
