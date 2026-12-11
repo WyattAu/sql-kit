@@ -321,3 +321,73 @@ fn pool_shutdown_fails_waiters() {
         .expect_err("shut down");
     assert!(matches!(err, ConnError::NotReady));
 }
+
+#[test]
+fn prepare_and_execute_prepared() {
+    let mut script = handshake();
+    script.extend(msg(b'1', b"")); // ParseComplete
+    script.extend(z());
+    script.extend(row_description());
+    script.extend(data_row(b"9"));
+    script.extend(command_complete("SELECT 1"));
+    script.extend(z());
+    let (t, outbound) = transport(&script);
+
+    let mut conn = Connection::connect(t, "u", "d", Auth::None, None).expect("connect");
+    conn.prepare("s1", "SELECT 1").expect("prepare");
+    assert!(conn.is_ready());
+    let out = conn
+        .execute_prepared("s1", &[Some(b"42")])
+        .expect("execute prepared");
+    assert_eq!(out.tag, "SELECT 1");
+    assert_eq!(out.rows.len(), 1);
+
+    let written = outbound.lock().expect("outbound poisoned");
+    let mut expected = Vec::new();
+    expected.extend(sql_kit::parse("s1", "SELECT 1", &[]));
+    expected.extend(sql_kit::sync());
+    assert!(written.windows(expected.len()).any(|w| w == expected));
+}
+
+#[test]
+fn prepare_cached_reuses_statement() {
+    let mut script = handshake();
+    script.extend(msg(b'1', b""));
+    script.extend(z());
+    let (t, outbound) = transport(&script);
+    let mut conn = Connection::connect(t, "u", "d", Auth::None, None).expect("connect");
+
+    let a = conn.prepare_cached("SELECT 1").expect("first");
+    let len_after_first = outbound.lock().expect("outbound poisoned").len();
+    let b = conn.prepare_cached("SELECT 1").expect("second");
+    assert_eq!(a, b);
+    assert_eq!(
+        outbound.lock().expect("outbound poisoned").len(),
+        len_after_first,
+        "cache hit writes nothing"
+    );
+}
+
+#[test]
+fn prepare_cached_evicts_at_capacity() {
+    let mut script = handshake();
+    script.extend(msg(b'1', b"")); // prepare A
+    script.extend(z());
+    script.extend(msg(b'3', b"")); // close A
+    script.extend(z());
+    script.extend(msg(b'1', b"")); // prepare B
+    script.extend(z());
+    let (t, outbound) = transport(&script);
+    let mut conn = Connection::connect(t, "u", "d", Auth::None, None).expect("connect");
+    conn.set_prepared_cache_capacity(1);
+
+    let a = conn.prepare_cached("SELECT 1").expect("A");
+    let b = conn.prepare_cached("SELECT 2").expect("B");
+    assert_ne!(a, b);
+    let close_bytes = sql_kit::close_statement(&a);
+    let written = outbound.lock().expect("outbound poisoned");
+    assert!(
+        written.windows(close_bytes.len()).any(|w| w == close_bytes),
+        "eviction closes the old server-side statement"
+    );
+}

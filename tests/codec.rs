@@ -150,3 +150,32 @@ fn unknown_message_passes_through() {
         .expect("complete");
     assert_eq!(msg, BackendMessage::Other(b'W', b"ab".to_vec()));
 }
+
+#[test]
+fn extended_query_builders_match_golden_vectors() {
+    use sql_kit::{
+        bind, close_portal, close_statement, describe_portal, describe_statement, execute, flush,
+        parse, sync,
+    };
+    let hex = |b: &[u8]| -> String { b.iter().map(|x| format!("{x:02x}")).collect() };
+    // Golden strings from an independent python implementation.
+    assert_eq!(
+        hex(&parse("stmt1", "SELECT $1", &[23])),
+        "500000001a73746d74310053454c45435420243100000100000017"
+    );
+    assert_eq!(
+        hex(&bind("portal1", "stmt1", &[0], &[Some(b"42")], &[0])),
+        "4200000022706f7274616c310073746d74310000010000000100000002343200010000"
+    );
+    assert_eq!(
+        hex(&bind("", "", &[], &[None], &[])),
+        "4200000010000000000001ffffffff0000"
+    );
+    assert_eq!(hex(&execute("portal1", 0)), "4500000010706f7274616c310000000000");
+    assert_eq!(hex(&describe_statement("stmt1")), "440000000b5373746d743100");
+    assert_eq!(hex(&describe_portal("portal1")), "440000000d50706f7274616c3100");
+    assert_eq!(hex(&sync()), "5300000004");
+    assert_eq!(hex(&flush()), "4800000004");
+    assert_eq!(hex(&close_statement("stmt1")), "430000000b5373746d743100");
+    assert_eq!(hex(&close_portal("portal1")), "430000000d50706f7274616c3100");
+}

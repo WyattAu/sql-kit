@@ -173,3 +173,147 @@ fn md5(input: &[u8], extra: &[u8]) -> [u8; 16] {
     }
     out
 }
+
+/// Extended query: Parse (`P`): names a statement and its SQL, with
+/// parameter type OIDs (`0` lets the server infer).
+#[must_use]
+pub fn parse(statement: &str, sql: &str, param_oids: &[i32]) -> Vec<u8> {
+    let mut out = vec![b'P'];
+    out.extend_from_slice(statement.as_bytes());
+    out.push(0);
+    out.extend_from_slice(sql.as_bytes());
+    out.push(0);
+    out.extend_from_slice(
+        &i16::try_from(param_oids.len())
+            .expect("parameter count fits i16")
+            .to_be_bytes(),
+    );
+    for oid in param_oids {
+        out.extend_from_slice(&oid.to_be_bytes());
+    }
+    push_len(&mut out, true);
+    out
+}
+
+/// Extended query: Bind (`B`): binds parameters (`None` = SQL NULL) to a
+/// prepared statement, producing a portal.
+#[must_use]
+pub fn bind(
+    portal: &str,
+    statement: &str,
+    param_formats: &[i16],
+    params: &[Option<&[u8]>],
+    result_formats: &[i16],
+) -> Vec<u8> {
+    let mut out = vec![b'B'];
+    out.extend_from_slice(portal.as_bytes());
+    out.push(0);
+    out.extend_from_slice(statement.as_bytes());
+    out.push(0);
+    out.extend_from_slice(
+        &i16::try_from(param_formats.len())
+            .expect("format count fits i16")
+            .to_be_bytes(),
+    );
+    for f in param_formats {
+        out.extend_from_slice(&f.to_be_bytes());
+    }
+    out.extend_from_slice(
+        &i16::try_from(params.len())
+            .expect("parameter count fits i16")
+            .to_be_bytes(),
+    );
+    for p in params {
+        match p {
+            None => out.extend_from_slice(&(-1i32).to_be_bytes()),
+            Some(bytes) => {
+                out.extend_from_slice(
+                    &i32::try_from(bytes.len())
+                        .expect("parameter value fits i32")
+                        .to_be_bytes(),
+                );
+                out.extend_from_slice(bytes);
+            }
+        }
+    }
+    out.extend_from_slice(
+        &i16::try_from(result_formats.len())
+            .expect("format count fits i16")
+            .to_be_bytes(),
+    );
+    for f in result_formats {
+        out.extend_from_slice(&f.to_be_bytes());
+    }
+    push_len(&mut out, true);
+    out
+}
+
+/// Extended query: Execute (`E`): runs a portal, capping rows (`0` =
+/// unlimited).
+#[must_use]
+pub fn execute(portal: &str, max_rows: i32) -> Vec<u8> {
+    let mut out = vec![b'E'];
+    out.extend_from_slice(portal.as_bytes());
+    out.push(0);
+    out.extend_from_slice(&max_rows.to_be_bytes());
+    push_len(&mut out, true);
+    out
+}
+
+/// Extended query: Describe (`D`) a prepared statement.
+#[must_use]
+pub fn describe_statement(statement: &str) -> Vec<u8> {
+    let mut out = vec![b'D', b'S'];
+    out.extend_from_slice(statement.as_bytes());
+    out.push(0);
+    push_len(&mut out, true);
+    out
+}
+
+/// Extended query: Describe (`D`) a portal.
+#[must_use]
+pub fn describe_portal(portal: &str) -> Vec<u8> {
+    let mut out = vec![b'D', b'P'];
+    out.extend_from_slice(portal.as_bytes());
+    out.push(0);
+    push_len(&mut out, true);
+    out
+}
+
+/// Extended query: Sync (`S`): closes the implicit transaction and asks
+/// for ReadyForQuery.
+#[must_use]
+pub fn sync() -> Vec<u8> {
+    let mut out = vec![b'S'];
+    push_len(&mut out, true);
+    out
+}
+
+/// Extended query: Flush (`H`): forces output without ending the
+/// transaction.
+#[must_use]
+pub fn flush() -> Vec<u8> {
+    let mut out = vec![b'H'];
+    push_len(&mut out, true);
+    out
+}
+
+/// Extended query: Close (`C`) a prepared statement.
+#[must_use]
+pub fn close_statement(statement: &str) -> Vec<u8> {
+    let mut out = vec![b'C', b'S'];
+    out.extend_from_slice(statement.as_bytes());
+    out.push(0);
+    push_len(&mut out, true);
+    out
+}
+
+/// Extended query: Close (`C`) a portal.
+#[must_use]
+pub fn close_portal(portal: &str) -> Vec<u8> {
+    let mut out = vec![b'C', b'P'];
+    out.extend_from_slice(portal.as_bytes());
+    out.push(0);
+    push_len(&mut out, true);
+    out
+}

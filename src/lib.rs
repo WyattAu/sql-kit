@@ -16,8 +16,9 @@ pub use backend::{AuthKind, BackendMessage, Field, parse_frontend_ready};
 pub use conn::{Auth, ConnError, Connection, Pool, PooledConnection, QueryResult, Transport};
 pub use scram::{ScramClient, ScramError};
 pub use frontend::{
-    cancel_request, md5_password, password, sasl_initial_response, sasl_response, simple_query,
-    startup, terminate,
+    bind, cancel_request, close_portal, close_statement, describe_portal, describe_statement,
+    execute, flush, md5_password, parse, password, sasl_initial_response, sasl_response,
+    simple_query, startup, sync, terminate,
 };
 
 /// Protocol version 3.0 as sent in the startup packet.

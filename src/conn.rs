@@ -129,6 +129,9 @@ enum State {
     Closed,
 }
 
+/// Default prepared-statement cache capacity per connection.
+pub const DEFAULT_PREPARED_CACHE: usize = 32;
+
 /// One PostgreSQL connection.
 pub struct Connection<T: Transport> {
     transport: T,
@@ -140,6 +143,12 @@ pub struct Connection<T: Transport> {
     password: Option<String>,
     scram: Option<ScramClient>,
     scram_nonce: String,
+    /// SQL text -> server-side prepared statement name.
+    prepared: BTreeMap<String, String>,
+    /// Insertion order of cached SQL (FIFO eviction).
+    prepared_order: VecDeque<String>,
+    prepared_capacity: usize,
+    next_statement_id: u64,
 }
 
 impl<T: Transport> std::fmt::Debug for Connection<T> {
@@ -186,6 +195,10 @@ impl<T: Transport> Connection<T> {
             password: auth.password().map(str::to_string),
             scram: None,
             scram_nonce: nonce,
+            prepared: BTreeMap::new(),
+            prepared_order: VecDeque::new(),
+            prepared_capacity: DEFAULT_PREPARED_CACHE,
+            next_statement_id: 0,
         };
         let hello = frontend::startup(&[("user", user), ("database", database)]);
         conn.transport.write_all(&hello)?;
@@ -222,14 +235,99 @@ impl<T: Transport> Connection<T> {
     /// Transport, protocol, or server errors; [`ConnError::NotReady`]
     /// when the connection is not idle.
     pub fn simple_query(&mut self, sql: &str) -> Result<QueryResult, ConnError> {
-        if self.state != State::Ready {
-            return Err(ConnError::NotReady);
-        }
+        self.require_ready()?;
         self.state = State::Busy;
         self.transport.write_all(&frontend::simple_query(sql))?;
         let mut out = QueryResult::default();
-        match self.pump(&mut out) {
-            Ok(()) => Ok(out),
+        self.pump_query(&mut out)?;
+        Ok(out)
+    }
+
+    /// Prepares `sql` as `name` (Parse + Sync) and waits for the server
+    /// to acknowledge.
+    ///
+    /// # Errors
+    /// Transport, protocol, or server errors; [`ConnError::NotReady`]
+    /// when busy.
+    pub fn prepare(&mut self, name: &str, sql: &str) -> Result<(), ConnError> {
+        self.require_ready()?;
+        self.state = State::Busy;
+        self.transport.write_all(&frontend::parse(name, sql, &[]))?;
+        self.transport.write_all(&frontend::sync())?;
+        let mut scratch = QueryResult::default();
+        self.pump_query(&mut scratch)
+    }
+
+    /// Executes prepared statement `name` with text-format parameters
+    /// (`None` = SQL NULL): Bind + Execute + Sync.
+    ///
+    /// # Errors
+    /// Transport, protocol, or server errors; [`ConnError::NotReady`]
+    /// when busy.
+    pub fn execute_prepared(
+        &mut self,
+        name: &str,
+        params: &[Option<&[u8]>],
+    ) -> Result<QueryResult, ConnError> {
+        self.require_ready()?;
+        self.state = State::Busy;
+        self.transport.write_all(&frontend::bind("", name, &[], params, &[]))?;
+        self.transport.write_all(&frontend::execute("", 0))?;
+        self.transport.write_all(&frontend::sync())?;
+        let mut out = QueryResult::default();
+        self.pump_query(&mut out)?;
+        Ok(out)
+    }
+
+    /// Prepares `sql` once per connection and returns its statement
+    /// name. FIFO-evicts at capacity (closing the server-side statement
+    /// before reusing the slot).
+    ///
+    /// # Errors
+    /// As [`Connection::prepare`].
+    pub fn prepare_cached(&mut self, sql: &str) -> Result<String, ConnError> {
+        if let Some(name) = self.prepared.get(sql) {
+            return Ok(name.clone());
+        }
+        if self.prepared.len() >= self.prepared_capacity {
+            if let Some(old_sql) = self.prepared_order.pop_front() {
+                if let Some(old_name) = self.prepared.remove(&old_sql) {
+                    self.require_ready()?;
+                    self.state = State::Busy;
+                    self.transport.write_all(&frontend::close_statement(&old_name))?;
+                    self.transport.write_all(&frontend::sync())?;
+                    let mut scratch = QueryResult::default();
+                    self.pump_query(&mut scratch)?;
+                }
+            }
+        }
+        self.next_statement_id += 1;
+        let name = format!("exec_{}", self.next_statement_id);
+        self.prepare(&name, sql)?;
+        self.prepared.insert(sql.to_string(), name.clone());
+        self.prepared_order.push_back(sql.to_string());
+        Ok(name)
+    }
+
+    /// Adjusts the prepared-statement cache capacity (eviction happens on
+    /// the next insert).
+    pub fn set_prepared_cache_capacity(&mut self, capacity: usize) {
+        self.prepared_capacity = capacity.max(1);
+    }
+
+    fn require_ready(&self) -> Result<(), ConnError> {
+        if self.state == State::Ready {
+            Ok(())
+        } else {
+            Err(ConnError::NotReady)
+        }
+    }
+
+    /// Pumps to ReadyForQuery, closing the connection only on errors
+    /// that left the protocol stream unusable.
+    fn pump_query(&mut self, out: &mut QueryResult) -> Result<(), ConnError> {
+        match self.pump(out) {
+            Ok(()) => Ok(()),
             Err(e) => {
                 if self.state == State::Ready {
                     Err(e) // drained: connection still usable
