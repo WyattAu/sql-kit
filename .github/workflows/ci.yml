@@ -18,6 +18,6 @@ jobs:
       tier: b
       all-features: true
       loom: false
-      wasm: false
+      wasm: true
       miri: false
     secrets: inherit
