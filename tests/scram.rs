@@ -3,7 +3,7 @@
 //! strings come from an independent Python implementation.
 
 use sql_kit::scram::{
-    ScramClient, ScramError, b64_decode, b64_encode, hmac_sha256, pbkdf2_sha256, sha256,
+    b64_decode, b64_encode, hmac_sha256, pbkdf2_sha256, sha256, ScramClient, ScramError,
 };
 
 fn hex(bytes: &[u8]) -> String {
@@ -62,8 +62,11 @@ fn rfc7677_full_exchange() {
     let mut client = ScramClient::new("user", "pencil", "rOprNGfwEbeRWgbNEkqO");
     assert_eq!(client.client_first(), "n,,n=user,r=rOprNGfwEbeRWgbNEkqO");
 
-    let server_first = "r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096";
-    let client_final = client.receive_server_first(server_first).expect("server-first");
+    let server_first =
+        "r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096";
+    let client_final = client
+        .receive_server_first(server_first)
+        .expect("server-first");
     assert_eq!(
         client_final,
         "c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ="

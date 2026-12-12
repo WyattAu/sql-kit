@@ -12,14 +12,14 @@ pub mod conn;
 pub mod frontend;
 pub mod scram;
 
-pub use backend::{AuthKind, BackendMessage, Field, parse_frontend_ready};
+pub use backend::{parse_frontend_ready, AuthKind, BackendMessage, Field};
 pub use conn::{Auth, ConnError, Connection, Pool, PooledConnection, QueryResult, Transport};
-pub use scram::{ScramClient, ScramError};
 pub use frontend::{
     bind, cancel_request, close_portal, close_statement, describe_portal, describe_statement,
     execute, flush, md5_password, parse, password, sasl_initial_response, sasl_response,
     simple_query, startup, sync, terminate,
 };
+pub use scram::{ScramClient, ScramError};
 
 /// Protocol version 3.0 as sent in the startup packet.
 pub const PROTOCOL_VERSION_3: i32 = 196_608;

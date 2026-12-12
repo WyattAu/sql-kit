@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::io;
 use std::sync::{Arc, Condvar, Mutex};
 
-use crate::backend::{BackendMessage, Field, next_message};
+use crate::backend::{next_message, BackendMessage, Field};
 use crate::frontend;
 use crate::scram::ScramClient;
 
@@ -271,7 +271,8 @@ impl<T: Transport> Connection<T> {
     ) -> Result<QueryResult, ConnError> {
         self.require_ready()?;
         self.state = State::Busy;
-        self.transport.write_all(&frontend::bind("", name, &[], params, &[]))?;
+        self.transport
+            .write_all(&frontend::bind("", name, &[], params, &[]))?;
         self.transport.write_all(&frontend::execute("", 0))?;
         self.transport.write_all(&frontend::sync())?;
         let mut out = QueryResult::default();
@@ -294,7 +295,8 @@ impl<T: Transport> Connection<T> {
                 if let Some(old_name) = self.prepared.remove(&old_sql) {
                     self.require_ready()?;
                     self.state = State::Busy;
-                    self.transport.write_all(&frontend::close_statement(&old_name))?;
+                    self.transport
+                        .write_all(&frontend::close_statement(&old_name))?;
                     self.transport.write_all(&frontend::sync())?;
                     let mut scratch = QueryResult::default();
                     self.pump_query(&mut scratch)?;
@@ -470,9 +472,11 @@ impl<T: Transport> Connection<T> {
     }
 
     fn require_password(&self) -> Result<String, ConnError> {
-        self.password.clone().ok_or(ConnError::Auth(
-            crate::scram::ScramError::MissingAttribute("password required by server"),
-        ))
+        self.password
+            .clone()
+            .ok_or(ConnError::Auth(crate::scram::ScramError::MissingAttribute(
+                "password required by server",
+            )))
     }
 }
 
@@ -545,7 +549,10 @@ impl<T: Transport + Send + 'static> Pool<T> {
                     }
                 };
             }
-            inner = self.cvar.wait(inner).expect("pool mutex poisoned while waiting");
+            inner = self
+                .cvar
+                .wait(inner)
+                .expect("pool mutex poisoned while waiting");
         }
     }
 
@@ -581,17 +588,13 @@ impl<T: Transport> std::fmt::Debug for PooledConnection<T> {
 impl<T: Transport> std::ops::Deref for PooledConnection<T> {
     type Target = Connection<T>;
     fn deref(&self) -> &Connection<T> {
-        self.conn
-            .as_ref()
-            .expect("connection present outside Drop")
+        self.conn.as_ref().expect("connection present outside Drop")
     }
 }
 
 impl<T: Transport> std::ops::DerefMut for PooledConnection<T> {
     fn deref_mut(&mut self) -> &mut Connection<T> {
-        self.conn
-            .as_mut()
-            .expect("connection present outside Drop")
+        self.conn.as_mut().expect("connection present outside Drop")
     }
 }
 

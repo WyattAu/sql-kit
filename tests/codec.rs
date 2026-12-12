@@ -3,7 +3,7 @@
 //! struct), so a test failure means the codec diverged, not that the
 //! test agreed with itself.
 
-use sql_kit::backend::{AuthKind, BackendMessage, Field, next_message, parse_frontend_ready};
+use sql_kit::backend::{next_message, parse_frontend_ready, AuthKind, BackendMessage, Field};
 use sql_kit::{md5_password, simple_query, startup, terminate};
 
 #[test]
@@ -47,7 +47,10 @@ fn parses_ready_and_auth_messages() {
     let (msg, _) = next_message(b"R\x00\x00\x00\x0c\x00\x00\x00\x05\x01\x02\x03\x04")
         .expect("parse")
         .expect("complete");
-    assert_eq!(msg, BackendMessage::Authentication(AuthKind::Md5([1, 2, 3, 4])));
+    assert_eq!(
+        msg,
+        BackendMessage::Authentication(AuthKind::Md5([1, 2, 3, 4]))
+    );
 
     let (msg, _) = next_message(b"R\x00\x00\x00\x17\x00\x00\x00\nSCRAM-SHA-256\x00\x00")
         .expect("parse")
@@ -109,7 +112,10 @@ fn parses_backend_key_data() {
         .expect("complete");
     assert_eq!(
         msg,
-        BackendMessage::BackendKeyData { pid: 1234, secret: 5678 }
+        BackendMessage::BackendKeyData {
+            pid: 1234,
+            secret: 5678
+        }
     );
 }
 
@@ -123,13 +129,12 @@ fn incremental_byte_by_byte() {
             "cut at {cut} must be incomplete"
         );
     }
-    assert!(
-        next_message(full)
-            .expect("parse")
-            .expect("complete")
-            .0
-            .eq(&BackendMessage::BackendKeyData { pid: 1234, secret: 5678 })
-    );
+    assert!(next_message(full).expect("parse").expect("complete").0.eq(
+        &BackendMessage::BackendKeyData {
+            pid: 1234,
+            secret: 5678
+        }
+    ));
 }
 
 #[test]
@@ -171,11 +176,23 @@ fn extended_query_builders_match_golden_vectors() {
         hex(&bind("", "", &[], &[None], &[])),
         "4200000010000000000001ffffffff0000"
     );
-    assert_eq!(hex(&execute("portal1", 0)), "4500000010706f7274616c310000000000");
-    assert_eq!(hex(&describe_statement("stmt1")), "440000000b5373746d743100");
-    assert_eq!(hex(&describe_portal("portal1")), "440000000d50706f7274616c3100");
+    assert_eq!(
+        hex(&execute("portal1", 0)),
+        "4500000010706f7274616c310000000000"
+    );
+    assert_eq!(
+        hex(&describe_statement("stmt1")),
+        "440000000b5373746d743100"
+    );
+    assert_eq!(
+        hex(&describe_portal("portal1")),
+        "440000000d50706f7274616c3100"
+    );
     assert_eq!(hex(&sync()), "5300000004");
     assert_eq!(hex(&flush()), "4800000004");
     assert_eq!(hex(&close_statement("stmt1")), "430000000b5373746d743100");
-    assert_eq!(hex(&close_portal("portal1")), "430000000d50706f7274616c3100");
+    assert_eq!(
+        hex(&close_portal("portal1")),
+        "430000000d50706f7274616c3100"
+    );
 }

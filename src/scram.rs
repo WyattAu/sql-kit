@@ -151,11 +151,7 @@ pub fn b64_encode(data: &[u8]) -> String {
         } else {
             '='
         });
-        out.push(if chunk.len() > 2 {
-            sym(b2 & 0x3f)
-        } else {
-            '='
-        });
+        out.push(if chunk.len() > 2 { sym(b2 & 0x3f) } else { '=' });
     }
     out
 }
@@ -323,9 +319,9 @@ impl ScramClient {
                 Some(("e", v)) => return Err(ScramError::ServerError(v.to_string())),
                 Some(("v", v)) => {
                     let got = b64_decode(v)?;
-                    let expected = self.server_signature.ok_or(ScramError::MissingAttribute(
-                        "server-first not received",
-                    ))?;
+                    let expected = self
+                        .server_signature
+                        .ok_or(ScramError::MissingAttribute("server-first not received"))?;
                     if got.as_slice() == expected {
                         return Ok(());
                     }

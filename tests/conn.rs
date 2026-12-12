@@ -151,9 +151,14 @@ fn connect_trusted_then_query_then_close() {
 
     conn.close().expect("close");
     let written = outbound.lock().expect("outbound poisoned");
-    assert!(written.starts_with(&sql_kit::startup(&[("user", "wyatt"), ("database", "estate")])));
+    assert!(written.starts_with(&sql_kit::startup(&[
+        ("user", "wyatt"),
+        ("database", "estate")
+    ])));
     assert!(written.ends_with(&sql_kit::terminate()));
-    assert!(written.windows(sql_kit::simple_query("SELECT 1").len()).any(|w| w == sql_kit::simple_query("SELECT 1")));
+    assert!(written
+        .windows(sql_kit::simple_query("SELECT 1").len())
+        .any(|w| w == sql_kit::simple_query("SELECT 1")));
 }
 
 #[test]
@@ -180,8 +185,8 @@ fn md5_auth_sends_md5() {
     script.extend(z());
     let (t, outbound) = transport(&script);
 
-    let conn = Connection::connect(t, "wyatt", "d", Auth::Password("secret"), None)
-        .expect("connect");
+    let conn =
+        Connection::connect(t, "wyatt", "d", Auth::Password("secret"), None).expect("connect");
     assert!(conn.is_ready());
     let expected = sql_kit::md5_password("wyatt", "secret", salt);
     let written = outbound.lock().expect("outbound poisoned");
@@ -207,14 +212,26 @@ fn scram_auth_full_exchange() {
     script.extend(z());
 
     let (t, outbound) = transport(&script);
-    let conn = Connection::connect(t, "wyatt", "d", Auth::Password("secret"), Some("fixednonce"))
-        .expect("SCRAM connect");
+    let conn = Connection::connect(
+        t,
+        "wyatt",
+        "d",
+        Auth::Password("secret"),
+        Some("fixednonce"),
+    )
+    .expect("SCRAM connect");
     assert!(conn.is_ready());
     let written = outbound.lock().expect("outbound poisoned");
     let contains = |needle: &[u8]| written.windows(needle.len()).any(|w| w == needle);
     assert!(contains(b"SCRAM-SHA-256"));
-    assert!(contains(b"n,,n=wyatt,r=fixednonce"), "client-first with our nonce");
-    assert!(contains(b"c=biws,r=fixednonceSRV"), "client-final with server nonce");
+    assert!(
+        contains(b"n,,n=wyatt,r=fixednonce"),
+        "client-first with our nonce"
+    );
+    assert!(
+        contains(b"c=biws,r=fixednonceSRV"),
+        "client-final with server nonce"
+    );
 }
 
 #[test]
@@ -231,8 +248,14 @@ fn scram_rejects_wrong_server_signature() {
     script.extend(msg(b'R', &fin));
 
     let (t, _outbound) = transport(&script);
-    let err = Connection::connect(t, "wyatt", "d", Auth::Password("secret"), Some("fixednonce"))
-        .expect_err("must reject forged server signature");
+    let err = Connection::connect(
+        t,
+        "wyatt",
+        "d",
+        Auth::Password("secret"),
+        Some("fixednonce"),
+    )
+    .expect_err("must reject forged server signature");
     assert!(matches!(err, ConnError::Auth(_)), "{err}");
 }
 

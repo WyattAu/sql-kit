@@ -206,10 +206,8 @@ fn parse_body(tag: u8, payload: &[u8]) -> Result<BackendMessage, BackendError> {
                 2 => AuthKind::KerberosV5,
                 3 => AuthKind::CleartextPassword,
                 5 => {
-                    let salt: [u8; 4] = c
-                        .take(4)?
-                        .try_into()
-                        .map_err(|_| BackendError::Malformed)?;
+                    let salt: [u8; 4] =
+                        c.take(4)?.try_into().map_err(|_| BackendError::Malformed)?;
                     AuthKind::Md5(salt)
                 }
                 7 => AuthKind::Gss,
@@ -222,7 +220,8 @@ fn parse_body(tag: u8, payload: &[u8]) -> Result<BackendMessage, BackendError> {
                             continue;
                         }
                         mechs.push(
-                            String::from_utf8(part.to_vec()).map_err(|_| BackendError::Malformed)?,
+                            String::from_utf8(part.to_vec())
+                                .map_err(|_| BackendError::Malformed)?,
                         );
                     }
                     AuthKind::Sasl(mechs)

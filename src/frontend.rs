@@ -95,7 +95,11 @@ pub fn sasl_initial_response(mechanism: &str, data: &[u8]) -> Vec<u8> {
     let mut out = vec![b'p'];
     out.extend_from_slice(mechanism.as_bytes());
     out.push(0);
-    out.extend_from_slice(&i32::try_from(data.len()).expect("sasl data fits i32").to_be_bytes());
+    out.extend_from_slice(
+        &i32::try_from(data.len())
+            .expect("sasl data fits i32")
+            .to_be_bytes(),
+    );
     out.extend_from_slice(data);
     push_len(&mut out, true);
     out
@@ -159,7 +163,12 @@ fn md5(input: &[u8], extra: &[u8]) -> [u8; 16] {
             let tmp = d;
             d = c;
             c = b;
-            b = b.wrapping_add(a.wrapping_add(f).wrapping_add(k).wrapping_add(mg).rotate_left(s));
+            b = b.wrapping_add(
+                a.wrapping_add(f)
+                    .wrapping_add(k)
+                    .wrapping_add(mg)
+                    .rotate_left(s),
+            );
             a = tmp;
         }
         a0 = a0.wrapping_add(a);
