@@ -7,11 +7,13 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod async_conn;
 pub mod backend;
 pub mod conn;
 pub mod frontend;
 pub mod scram;
 
+pub use async_conn::{AsyncConnection, AsyncPool, AsyncTransport};
 pub use backend::{parse_frontend_ready, AuthKind, BackendMessage, Field};
 pub use conn::{Auth, ConnError, Connection, Pool, PooledConnection, QueryResult, Transport};
 pub use frontend::{

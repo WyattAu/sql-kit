@@ -7,6 +7,7 @@
 | Q2 | SCRAM-SHA-256 verifier (client side) | done | scram.rs: SHA-256/HMAC/PBKDF2/base64 (dependency-free) + ScramClient; RFC 7677 exchange verified against an independent reference; 8 tests |
 | Q3 | Connection state machine over a transport trait | done | conn.rs: Authenticating→Ready→Busy→Closed; cleartext/MD5/SCRAM auth; error-drain keeps the connection usable; Transport impl for TcpStream |
 | Q4 | Pool | done | blocking pool: cap, LIFO reuse, condvar waiters, shutdown; prepared-statement cache still todo |
+| Q4a | Async pool (Worker-compatible) | done | async_conn.rs: AsyncPool over AsyncConnection - cap, LIFO reuse, non-blocking checkout (PoolAtCapacity; no parked waiters on workerd's single-threaded isolate), ready-gated checkin, shutdown; 7 scripted-transport tests incl. reuse/cap/factory-failure/stale-checkin |
 | Q5 | Consumer + publish gates | todo | e.g. ledger-pg |
 
 ## Resume block
