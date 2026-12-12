@@ -52,6 +52,9 @@ pub enum ConnError {
     Auth(crate::scram::ScramError),
     /// The connection (or pool) is not in a usable state.
     NotReady,
+    /// The pool is at its cap with no idle connection to reuse (the async
+    /// pool does not park waiters; callers retry or shed load).
+    PoolAtCapacity,
 }
 
 impl std::fmt::Display for ConnError {
@@ -70,6 +73,7 @@ impl std::fmt::Display for ConnError {
             Self::Protocol(e) => write!(f, "protocol: {e}"),
             Self::Auth(e) => write!(f, "auth: {e}"),
             Self::NotReady => f.write_str("connection not ready"),
+            Self::PoolAtCapacity => f.write_str("pool at capacity"),
         }
     }
 }
