@@ -375,3 +375,111 @@ fn pool_shutdown_fails_checkouts_and_discards_idle() {
     };
     assert!(matches!(err, ConnError::NotReady));
 }
+
+// ── prepared statements (Q1-async) ──────────────────────────────────
+
+fn parse_complete() -> Vec<u8> {
+    msg(b'1', b"")
+}
+
+fn close_complete() -> Vec<u8> {
+    msg(b'3', b"")
+}
+
+#[test]
+fn async_prepare_and_execute_prepared() {
+    let mut script = handshake();
+    script.extend(parse_complete());
+    script.extend(z());
+    script.extend(query_reply(b"7"));
+    let (mut conn, outbound) = connect(&script);
+
+    block_on(conn.prepare("exec_1", "SELECT $1")).expect("prepare");
+    assert!(conn.is_ready(), "prepare returns Ready");
+
+    let out = block_on(conn.execute_prepared("exec_1", &[Some(b"42")])).expect("query");
+    assert_eq!(out.rows.len(), 1);
+    assert_eq!(
+        out.rows
+            .first()
+            .and_then(|r| r.first())
+            .and_then(|c| c.as_deref()),
+        Some(b"7".as_slice())
+    );
+
+    let sent = {
+        let binding = outbound.lock().expect("outbound poisoned");
+        String::from_utf8_lossy(&binding).to_string()
+    };
+    assert!(sent.contains("SELECT $1"), "Parse carries the SQL");
+    assert!(
+        sent.contains("exec_1"),
+        "Bind references the statement name"
+    );
+}
+
+#[test]
+fn async_prepare_cached_reuses_without_reparsing() {
+    let mut script = handshake();
+    script.extend(parse_complete());
+    script.extend(z()); // prepare_cached's Parse + Sync
+    script.extend(query_reply(b"1")); // the execute reply
+
+    let (mut conn, outbound) = connect(&script);
+    let n1 = block_on(conn.prepare_cached("SELECT 1")).expect("first prepare_cached");
+    assert_eq!(n1, "exec_1");
+    let out = block_on(conn.execute_prepared("exec_1", &[])).expect("query");
+    assert_eq!(out.rows.len(), 1);
+
+    let sent = {
+        let binding = outbound.lock().expect("outbound poisoned");
+        String::from_utf8_lossy(&binding).to_string()
+    };
+    let parse_count = sent.matches("SELECT 1").count();
+    assert_eq!(parse_count, 1, "the SQL appears once (Parse only)");
+}
+
+#[test]
+fn async_prepare_cached_fifo_eviction_closes_old_statement() {
+    // capacity 1: preparing a second SQL closes the first server-side.
+    let mut script = handshake();
+    script.extend(parse_complete());
+    script.extend(z()); // prepare a
+    script.extend(close_complete());
+    script.extend(z()); // close a on eviction
+    script.extend(parse_complete());
+    script.extend(z()); // prepare b
+    let (mut conn, _outbound) = connect(&script);
+    conn.set_prepared_cache_capacity(1);
+
+    let a = block_on(conn.prepare_cached("SELECT a")).expect("prepare a");
+    let b = block_on(conn.prepare_cached("SELECT b")).expect("prepare b");
+    assert_ne!(a, b);
+    assert_eq!(a, "exec_1");
+    assert_eq!(b, "exec_2");
+    // after the eviction the connection is Ready and only b is cached
+    assert!(conn.is_ready());
+    let b2 = block_on(conn.prepare_cached("SELECT b")).expect("cached b");
+    assert_eq!(b2, "exec_2", "b stays cached");
+}
+
+#[test]
+fn async_server_error_during_prepare_keeps_connection_usable() {
+    let mut script = handshake();
+    script.extend(error_response("syntax error in prepare"));
+    script.extend(z());
+    script.extend(query_reply(b"9"));
+    let (mut conn, _outbound) = connect(&script);
+
+    let ConnError::Server(_) =
+        block_on(conn.prepare("exec_x", "SELECT broken(")).expect_err("server error")
+    else {
+        unreachable!("simple_query on a scripted error must return Server");
+    };
+    assert!(
+        conn.is_ready(),
+        "the error drain keeps the connection usable"
+    );
+    let out = block_on(conn.simple_query("SELECT 9")).expect("query after failed prepare");
+    assert_eq!(out.rows.len(), 1);
+}
