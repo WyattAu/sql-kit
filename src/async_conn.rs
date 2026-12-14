@@ -35,6 +35,11 @@ pub struct AsyncConnection<T: AsyncTransport> {
     scram_nonce: String,
     scram: Option<ScramClient>,
     params: std::collections::BTreeMap<String, String>,
+    /// SQL text -> server-side prepared statement name.
+    prepared: std::collections::BTreeMap<String, String>,
+    prepared_order: std::collections::VecDeque<String>,
+    prepared_capacity: usize,
+    next_statement_id: u64,
 }
 
 impl<T: AsyncTransport> AsyncConnection<T> {
@@ -58,6 +63,10 @@ impl<T: AsyncTransport> AsyncConnection<T> {
             scram_nonce: nonce.to_string(),
             scram: None,
             params: Default::default(),
+            prepared: Default::default(),
+            prepared_order: Default::default(),
+            prepared_capacity: crate::conn::DEFAULT_PREPARED_CACHE,
+            next_statement_id: 0,
         };
         let startup = frontend::startup(&[("user", user), ("database", database)]);
         conn.transport.write_all(&startup).await?;
@@ -97,6 +106,89 @@ impl<T: AsyncTransport> AsyncConnection<T> {
             self.state = State::Closed;
         }
         Ok(())
+    }
+
+    /// Prepares statement `name` from `sql` (Parse + Sync). Any server
+    /// error surfaces after the drain; the connection stays usable.
+    ///
+    /// # Errors
+    /// Transport, protocol, or server errors; [`ConnError::NotReady`]
+    /// when busy or closed.
+    pub async fn prepare(&mut self, name: &str, sql: &str) -> Result<(), ConnError> {
+        if self.state != State::Ready {
+            return Err(ConnError::NotReady);
+        }
+        self.state = State::Busy;
+        self.transport
+            .write_all(&frontend::parse(name, sql, &[]))
+            .await?;
+        self.transport.write_all(&frontend::sync()).await?;
+        let mut scratch = QueryResult::default();
+        self.pump(&mut scratch).await
+    }
+
+    /// Executes prepared statement `name` with text-format parameters
+    /// (`None` = SQL NULL): Bind + Execute + Sync.
+    ///
+    /// # Errors
+    /// As [`AsyncConnection::prepare`].
+    pub async fn execute_prepared(
+        &mut self,
+        name: &str,
+        params: &[Option<&[u8]>],
+    ) -> Result<QueryResult, ConnError> {
+        if self.state == State::Closed {
+            return Err(ConnError::NotReady);
+        }
+        self.state = State::Busy;
+        self.transport
+            .write_all(&frontend::bind("", name, &[], params, &[]))
+            .await?;
+        self.transport.write_all(&frontend::execute("", 0)).await?;
+        self.transport.write_all(&frontend::sync()).await?;
+        let mut out = QueryResult::default();
+        self.pump(&mut out).await?;
+        Ok(out)
+    }
+
+    /// Prepares `sql` once per connection and returns its statement
+    /// name. FIFO-evicts at capacity (closing the server-side statement
+    /// before reusing the slot).
+    ///
+    /// # Errors
+    /// As [`AsyncConnection::prepare`].
+    pub async fn prepare_cached(&mut self, sql: &str) -> Result<String, ConnError> {
+        if let Some(name) = self.prepared.get(sql) {
+            return Ok(name.clone());
+        }
+        if self.prepared.len() >= self.prepared_capacity {
+            if let Some(old_sql) = self.prepared_order.pop_front() {
+                if let Some(old_name) = self.prepared.remove(&old_sql) {
+                    if self.state != State::Ready {
+                        return Err(ConnError::NotReady);
+                    }
+                    self.state = State::Busy;
+                    self.transport
+                        .write_all(&frontend::close_statement(&old_name))
+                        .await?;
+                    self.transport.write_all(&frontend::sync()).await?;
+                    let mut scratch = QueryResult::default();
+                    self.pump(&mut scratch).await?;
+                }
+            }
+        }
+        self.next_statement_id += 1;
+        let name = format!("exec_{}", self.next_statement_id);
+        self.prepare(&name, sql).await?;
+        self.prepared.insert(sql.to_string(), name.clone());
+        self.prepared_order.push_back(sql.to_string());
+        Ok(name)
+    }
+
+    /// Adjusts the prepared-statement cache capacity (eviction happens on
+    /// the next insert).
+    pub fn set_prepared_cache_capacity(&mut self, capacity: usize) {
+        self.prepared_capacity = capacity.max(1);
     }
 
     async fn read_message(&mut self) -> Result<BackendMessage, ConnError> {
