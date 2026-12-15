@@ -5,12 +5,13 @@
 
 use std::collections::VecDeque;
 use std::io;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 
 use sql_kit::async_conn::{AsyncConnection, AsyncPool, AsyncTransport};
-use sql_kit::conn::{Auth, ConnError};
+use sql_kit::conn::{Auth, ConnError, QueryResult};
 
 /// Transport whose inbound bytes are scripted and whose outbound bytes
 /// are captured for assertions.
@@ -482,4 +483,89 @@ fn async_server_error_during_prepare_keeps_connection_usable() {
     );
     let out = block_on(conn.simple_query("SELECT 9")).expect("query after failed prepare");
     assert_eq!(out.rows.len(), 1);
+}
+
+// ── transactions ─────────────────────────────────────────────────────
+
+fn cc_tag(tag: &str) -> Vec<u8> {
+    msg(b'C', format!("{tag}\0").as_bytes())
+}
+
+#[test]
+fn async_transaction_commits_on_success() {
+    let mut script = handshake();
+    script.extend(cc_tag("BEGIN"));
+    script.extend(z());
+    script.extend(query_reply(b"1")); // the closure's query
+    script.extend(cc_tag("COMMIT"));
+    script.extend(z());
+    let (mut conn, outbound) = connect(&script);
+
+    let out = block_on(conn.transaction(|conn| {
+        Box::pin(async move { conn.simple_query("SELECT 1").await })
+            as Pin<
+                Box<dyn std::future::Future<Output = std::result::Result<QueryResult, ConnError>>>,
+            >
+    }))
+    .expect("transaction commits");
+    assert_eq!(out.rows.len(), 1);
+
+    let sent = {
+        let binding = outbound.lock().expect("outbound poisoned");
+        String::from_utf8_lossy(&binding).to_string()
+    };
+    assert!(sent.contains("BEGIN"), "BEGIN sent");
+    assert!(
+        sent.contains("SELECT 1"),
+        "the closure's query rides the transaction"
+    );
+    assert!(sent.contains("COMMIT"), "COMMIT sent");
+}
+
+#[test]
+fn async_transaction_rolls_back_on_closure_error() {
+    let mut script = handshake();
+    script.extend(cc_tag("BEGIN"));
+    script.extend(z());
+    script.extend(error_response("boom inside txn"));
+    script.extend(z()); // the failed statement's drain
+    script.extend(cc_tag("ROLLBACK"));
+    script.extend(z());
+    let (mut conn, outbound) = connect(&script);
+
+    let err = block_on(conn.transaction(|conn| {
+        Box::pin(async move {
+            conn.simple_query("INSERT anything").await?;
+            Err(ConnError::NotReady)
+        }) as Pin<Box<dyn std::future::Future<Output = std::result::Result<(), ConnError>>>>
+    }))
+    .expect_err("closure error propagates after rollback");
+    assert!(matches!(err, ConnError::Server(_)));
+
+    let sent = {
+        let binding = outbound.lock().expect("outbound poisoned");
+        String::from_utf8_lossy(&binding).to_string()
+    };
+    assert!(sent.contains("BEGIN"), "BEGIN sent");
+    assert!(sent.contains("ROLLBACK"), "ROLLBACK sent on error");
+    assert!(!sent.contains("COMMIT"), "no COMMIT on the error path");
+    assert!(conn.is_ready());
+}
+
+#[test]
+fn async_nested_begin_rejected() {
+    let mut script = handshake();
+    script.extend(cc_tag("BEGIN"));
+    script.extend(z());
+    script.extend(cc_tag("COMMIT"));
+    script.extend(z());
+    script.extend(cc_tag("BEGIN"));
+    script.extend(z());
+    let (mut conn, _outbound) = connect(&script);
+
+    block_on(conn.begin()).expect("first begin");
+    let err = block_on(conn.begin()).expect_err("nested begin rejected");
+    assert!(matches!(err, ConnError::NotReady));
+    block_on(conn.commit()).expect("commit closes the state");
+    block_on(conn.begin()).expect("a fresh transaction opens after commit");
 }
