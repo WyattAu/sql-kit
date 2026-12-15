@@ -40,6 +40,7 @@ pub struct AsyncConnection<T: AsyncTransport> {
     prepared_order: std::collections::VecDeque<String>,
     prepared_capacity: usize,
     next_statement_id: u64,
+    in_transaction: bool,
 }
 
 impl<T: AsyncTransport> AsyncConnection<T> {
@@ -67,6 +68,7 @@ impl<T: AsyncTransport> AsyncConnection<T> {
             prepared_order: Default::default(),
             prepared_capacity: crate::conn::DEFAULT_PREPARED_CACHE,
             next_statement_id: 0,
+            in_transaction: false,
         };
         let startup = frontend::startup(&[("user", user), ("database", database)]);
         conn.transport.write_all(&startup).await?;
@@ -106,6 +108,81 @@ impl<T: AsyncTransport> AsyncConnection<T> {
             self.state = State::Closed;
         }
         Ok(())
+    }
+
+    /// Opens a transaction (`BEGIN`). The connection tracks the state so
+    /// a nested [`AsyncConnection::begin`] is rejected — mirror of PG's
+    /// warning for double BEGIN, but strict here so callers cannot lose
+    /// track of an open transaction across await points.
+    ///
+    /// # Errors
+    /// Transport errors; [`ConnError::NotReady`] when a transaction is
+    /// already open.
+    pub async fn begin(&mut self) -> Result<(), ConnError> {
+        eprintln!("DBG begin: in_txn={}", self.in_transaction);
+        if self.in_transaction {
+            return Err(ConnError::NotReady);
+        }
+        self.simple_query("BEGIN").await.map(|_| ())?;
+        self.in_transaction = true;
+        Ok(())
+    }
+
+    /// Commits the open transaction (`COMMIT`) and closes its state.
+    ///
+    /// # Errors
+    /// Transport errors; [`ConnError::NotReady`] when no transaction is
+    /// open.
+    pub async fn commit(&mut self) -> Result<(), ConnError> {
+        if !self.in_transaction {
+            return Err(ConnError::NotReady);
+        }
+        self.simple_query("COMMIT").await.map(|_| ())?;
+        self.in_transaction = false;
+        Ok(())
+    }
+
+    /// Rolls back the open transaction (`ROLLBACK`) and closes its state.
+    ///
+    /// # Errors
+    /// Transport errors; [`ConnError::NotReady`] when no transaction is
+    /// open.
+    pub async fn rollback(&mut self) -> Result<(), ConnError> {
+        if !self.in_transaction {
+            return Err(ConnError::NotReady);
+        }
+        self.simple_query("ROLLBACK").await.map(|_| ())?;
+        self.in_transaction = false;
+        Ok(())
+    }
+
+    /// Runs `f` inside a transaction: `BEGIN`, `f`, then `COMMIT` on
+    /// success or `ROLLBACK` on error. The closure receives the
+    /// connection so its statements ride the same transaction.
+    ///
+    /// # Errors
+    /// `f`'s errors (after an automatic [`AsyncConnection::rollback`]),
+    /// or transport errors.
+    pub async fn transaction<R, F>(&mut self, f: F) -> Result<R, ConnError>
+    where
+        F: for<'a> FnOnce(
+            &'a mut AsyncConnection<T>,
+        ) -> std::pin::Pin<
+            Box<dyn std::future::Future<Output = Result<R, ConnError>> + 'a>,
+        >,
+    {
+        self.begin().await?;
+        eprintln!("DBG txn: begin ok, running closure");
+        match f(self).await {
+            Ok(r) => {
+                self.commit().await?;
+                Ok(r)
+            }
+            Err(e) => {
+                self.rollback().await?;
+                Err(e)
+            }
+        }
     }
 
     /// Prepares statement `name` from `sql` (Parse + Sync). Any server
