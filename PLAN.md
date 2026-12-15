@@ -8,6 +8,8 @@
 | Q3 | Connection state machine over a transport trait | done | conn.rs: Authenticating→Ready→Busy→Closed; cleartext/MD5/SCRAM auth; error-drain keeps the connection usable; Transport impl for TcpStream |
 | Q4 | Pool | done | blocking pool: cap, LIFO reuse, condvar waiters, shutdown; prepared-statement cache still todo |
 | Q4a | Async pool (Worker-compatible) | done | async_conn.rs: AsyncPool over AsyncConnection - cap, LIFO reuse, non-blocking checkout (PoolAtCapacity; no parked waiters on workerd's single-threaded isolate), ready-gated checkin, shutdown; 7 scripted-transport tests incl. reuse/cap/factory-failure/stale-checkin |
+| Q4b | Async transactions | done (2026-12-14) | begin/commit/rollback via simple_query + the transaction helper (boxed-closure HRTB); in_transaction guard rejects nested begin; PR #3 |
+| Q1-async | Prepared statements on the async lane | done (2026-12-14) | prepare/execute_prepared/prepare_cached with FIFO eviction (PR #2); the KP Worker's reads + first write (review submission) consume it in production |
 | Q5 | Consumer + publish gates | todo | e.g. ledger-pg |
 
 ## Resume block
