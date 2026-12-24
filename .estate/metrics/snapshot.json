@@ -1,0 +1,220 @@
+{
+  "data": {
+    "collected_at": "2026-12-24T14:45:29Z",
+    "commit": "c498cca",
+    "families": {
+      "cargo": {
+        "data": {
+          "crate": "sql-kit",
+          "downloads": 2,
+          "downloads_recent": 2,
+          "source": "https://crates.io/crates/sql-kit",
+          "status": "ok",
+          "version_local": "0.1.0",
+          "version_published": "0.1.0",
+          "workspace_crates": 1
+        },
+        "fmt": "estate.data",
+        "kind": "estate.metrics.cargo",
+        "updated_at": "2026-12-24T14:45:26Z",
+        "ver": 1
+      },
+      "ci": {
+        "data": {
+          "last_failure": {
+            "at": "2026-12-12T05:33:27Z",
+            "workflow": "ci"
+          },
+          "pass_rate": 0.526,
+          "repo": "WyattAu/sql-kit",
+          "runs_completed": 19,
+          "runs_success": 10,
+          "source": "https://github.com/WyattAu/sql-kit/actions",
+          "status": "ok",
+          "window_days": 30
+        },
+        "fmt": "estate.data",
+        "kind": "estate.metrics.ci",
+        "updated_at": "2026-12-24T14:45:27Z",
+        "ver": 1
+      },
+      "code": {
+        "data": {
+          "edition": "2021",
+          "features": 0,
+          "files": 10,
+          "lines": 3475,
+          "msrv": "1.85",
+          "source": "source scan + Cargo.toml",
+          "status": "ok",
+          "unsafe_blocks": 1,
+          "unwrap_expect": 142
+        },
+        "fmt": "estate.data",
+        "kind": "estate.metrics.code",
+        "updated_at": "2026-12-24T14:45:28Z",
+        "ver": 1
+      },
+      "competitors": {
+        "data": {
+          "rows": [
+            {
+              "crate": "sql-kit",
+              "direct_deps": 0,
+              "downloads": 2,
+              "github": "WyattAu/sql-kit",
+              "license": "Apache-2.0",
+              "msrv": "n/a",
+              "no_std_support": false,
+              "open_issues": 0,
+              "stars": 0,
+              "version": "0.1.0",
+              "wasm_support": false
+            }
+          ],
+          "set": [],
+          "source": "crates.io API + GitHub API + raw manifests",
+          "status": "ok"
+        },
+        "fmt": "estate.data",
+        "kind": "estate.metrics.competitors",
+        "updated_at": "2026-12-24T14:45:28Z",
+        "ver": 1
+      },
+      "docs": {
+        "data": {
+          "by_kind": {},
+          "by_status": {},
+          "registered": 0,
+          "source": "front matter scan (doc-format v1)",
+          "status": "ok",
+          "unregistered": 3
+        },
+        "fmt": "estate.data",
+        "kind": "estate.metrics.docs",
+        "updated_at": "2026-12-24T14:45:28Z",
+        "ver": 1
+      },
+      "git": {
+        "data": {
+          "commits_90d": 15,
+          "contributors": 2,
+          "last_commit_age_days": 9,
+          "source": "git log/shortlog/tag",
+          "status": "ok",
+          "tags": 0
+        },
+        "fmt": "estate.data",
+        "kind": "estate.metrics.git",
+        "updated_at": "2026-12-24T14:45:28Z",
+        "ver": 1
+      },
+      "graph": {
+        "data": {
+          "deps_direct": 0,
+          "duplicate_crates": 0,
+          "duplicates": [],
+          "lock_packages": 1,
+          "source": "Cargo.lock",
+          "status": "ok"
+        },
+        "fmt": "estate.data",
+        "kind": "estate.metrics.graph",
+        "updated_at": "2026-12-24T14:45:28Z",
+        "ver": 1
+      },
+      "platform": {
+        "data": {
+          "async_runtime": "tokio/async",
+          "ci_os_runners": 0,
+          "crate_type": [
+            "lib"
+          ],
+          "edition": "2021",
+          "msrv": "1.85",
+          "no_std": false,
+          "source": "Cargo.toml + source scan + CI config",
+          "status": "ok",
+          "wasm_ci_tested": false
+        },
+        "fmt": "estate.data",
+        "kind": "estate.metrics.platform",
+        "updated_at": "2026-12-24T14:45:28Z",
+        "ver": 1
+      },
+      "security": {
+        "data": {
+          "advisories": [],
+          "advisories_open": 0,
+          "source": "cargo audit (sql-kit)",
+          "status": "ok"
+        },
+        "fmt": "estate.data",
+        "kind": "estate.metrics.security",
+        "updated_at": "2026-12-24T14:45:28Z",
+        "ver": 1
+      },
+      "size": {
+        "data": {
+          "dir": "/home/wyatt/dev/src/github.com/WyattAu/sql-kit/target/release",
+          "status": "not-built"
+        },
+        "fmt": "estate.data",
+        "kind": "estate.metrics.size",
+        "updated_at": "2026-12-24T14:45:28Z",
+        "ver": 1
+      }
+    },
+    "history": {},
+    "metrics": [
+      {
+        "label": "measured",
+        "name": "cargo.version.published",
+        "source": "https://crates.io/crates/sql-kit",
+        "unit": "text",
+        "value": "0.1.0"
+      },
+      {
+        "label": "measured",
+        "name": "cargo.downloads",
+        "source": "https://crates.io/crates/sql-kit",
+        "unit": "count",
+        "value": 2
+      },
+      {
+        "label": "measured",
+        "name": "workspace.crate_count",
+        "source": "cargo metadata",
+        "unit": "count",
+        "value": 1
+      },
+      {
+        "label": "measured",
+        "name": "ci.pass_rate.30d",
+        "source": "https://github.com/WyattAu/sql-kit/actions",
+        "unit": "ratio",
+        "value": 0.526
+      },
+      {
+        "label": "measured",
+        "name": "ci.runs_completed.30d",
+        "source": "https://github.com/WyattAu/sql-kit/actions",
+        "unit": "count",
+        "value": 19
+      },
+      {
+        "label": "measured",
+        "name": "security.advisories.open",
+        "source": "cargo audit",
+        "unit": "count",
+        "value": 0
+      }
+    ],
+    "repo": "sql-kit",
+    "repo_slug": "WyattAu/sql-kit"
+  },
+  "fmt": "estate.data",
+  "kind": "estate.metrics.snapshot",
+  "updated_at": "2026-12-24T14:45:29Z",
+  "ver": 1
+}
