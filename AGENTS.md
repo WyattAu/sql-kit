@@ -31,3 +31,14 @@ in the estate-keys skill. Dogfood before writing: `gh search code --owner WyattA
 
 - The 4-byte length in every message INCLUDES itself but excludes the type byte.
 - `DataRow` length `-1` is SQL NULL, not empty bytes.
+
+## Where the truth lives
+
+| Concern | File |
+|---|---|
+| Hard rules and known traps | `AGENTS.md` |
+| Plan of record | `PLAN.md` |
+| Crate manifest | `Cargo.toml` |
+| Transport implementation | `src/` |
+| Test coverage | `tests/` |
+| Supply chain evidence | `supply-chain/` |
